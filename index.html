@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Flash Loop</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: #000;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #pantalla {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    /* Rojo instantáneo */
+    #pantalla.flash {
+      background: #ff0000;
+      transition: none;
+    }
+    /* Degradé suave de rojo a negro */
+    #pantalla.fade {
+      background: #000000;
+      transition: background 1.2s ease-out;
+    }
+    #info {
+      color: #555;
+      font-family: system-ui, sans-serif;
+      text-align: center;
+      font-size: 1.1rem;
+      line-height: 1.6;
+      padding: 2rem;
+    }
+    #pantalla.activo #info { display: none; }
+    .grande { font-size: 1.4rem; color: #888; }
+  </style>
+</head>
+<body>
+  <div id="pantalla">
+    <div id="info">
+      <p class="grande">Flash cada 40 segundos</p>
+      <p>Tocá la pantalla para empezar</p>
+      <p style="margin-top:1rem; font-size:0.9rem; color:#444;">
+        Tocá de nuevo en cualquier momento para frenar
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const INTERVALO_MS = 40000;   // 40 segundos
+    const ROJO_MS      = 500;     // medio segundo en rojo
+    const DEGRADE_MS   = 1200;    // duración del degradé a negro (coincide con el CSS)
+
+    const pantalla = document.getElementById('pantalla');
+    let intervalo = null;
+    let wakeLock = null;
+    let activo = false;
+
+    async function pedirWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) { /* algunos navegadores lo bloquean, no pasa nada */ }
+    }
+
+    function liberarWakeLock() {
+      if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    }
+
+    function flash() {
+      // 1) Rojo instantáneo
+      pantalla.classList.remove('fade');
+      pantalla.classList.add('flash');
+      // 2) Tras medio segundo, degradá a negro
+      setTimeout(() => {
+        pantalla.classList.remove('flash');
+        pantalla.classList.add('fade');
+        // 3) Limpiar cuando termina el degradé
+        setTimeout(() => pantalla.classList.remove('fade'), DEGRADE_MS);
+      }, ROJO_MS);
+    }
+
+    async function arrancar() {
+      activo = true;
+      pantalla.classList.add('activo');
+      await pedirWakeLock();
+      // Intenta entrar en pantalla completa
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      flash(); // un flash inicial para confirmar que arrancó
+      intervalo = setInterval(flash, INTERVALO_MS);
+    }
+
+    function frenar() {
+      activo = false;
+      pantalla.classList.remove('activo');
+      clearInterval(intervalo);
+      intervalo = null;
+      liberarWakeLock();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+
+    pantalla.addEventListener('click', () => {
+      if (activo) frenar(); else arrancar();
+    });
+
+    // Si la pantalla se reactiva, volver a pedir el wake lock
+    document.addEventListener('visibilitychange', () => {
+      if (activo && document.visibilityState === 'visible') pedirWakeLock();
+    });
+  </script>
+</body>
+</html>
